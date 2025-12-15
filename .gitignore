@@ -1,0 +1,28 @@
+# Entornos virtuales
+venv/
+rf_final_venv/
+
+# Python
+__pycache__/
+*.pyc
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Modelos
+*.pt
+*.onnx
+*.h5
+
+# Datos
+data/
+datasets/
+videos/
+images/
+
+# Logs
+*.log
+
+# IDE
+.vscode/
+.idea/

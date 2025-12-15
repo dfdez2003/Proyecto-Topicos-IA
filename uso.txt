@@ -1,0 +1,184 @@
+===============================================================================
+                    GUÍA DE USO - APLICACIÓN WEB RF-DETR
+              Sistema de Análisis de Tráfico Vehicular con IA
+===============================================================================
+
+DESCRIPCIÓN:
+------------
+Esta aplicación web permite analizar videos de tráfico vehicular usando 
+inteligencia artificial. Detecta y cuenta automáticamente diferentes tipos 
+de vehículos (autos, autobuses, camionetas y motos) dentro de regiones de 
+interés que tú defines.
+
+
+CÓMO USAR LA APLICACIÓN:
+-------------------------
+
+1. INICIAR LA APLICACIÓN
+   
+   Abre tu navegador web y ve a: http://localhost:8000
+   
+   Verás una interfaz moderna con fondo degradado azul-morado.
+
+
+2. SUBIR TU VIDEO
+   
+   • Haz clic en el botón "Choose File" (Elegir archivo)
+   • Selecciona un video de tráfico desde tu computadora
+   • Formatos compatibles: MP4, AVI, MOV, MKV
+   
+   Nota: El video debe mostrar tráfico vehicular desde una cámara fija.
+
+
+3. DEFINIR REGIONES DE INTERÉS (ROI)
+   
+   ¿Qué son las ROI?
+   Son las áreas del video donde quieres contar los vehículos. Por ejemplo,
+   puedes crear una región para cada carril de la carretera.
+   
+   Cómo dibujar una ROI:
+   • El video se mostrará en un canvas interactivo
+   • Haz clic en el canvas para marcar el primer punto
+   • Sigue haciendo clic para agregar más puntos (mínimo 3)
+   • Cierra la forma haciendo clic cerca del primer punto
+   • Aparecerá un cuadro de diálogo para nombrar la región
+   • Escribe un nombre descriptivo (ej: "Carril Norte", "Entrada")
+   
+   Puedes crear múltiples ROI:
+   • Después de terminar una ROI, simplemente empieza otra
+   • Cada ROI tendrá un color diferente automáticamente
+   • Las ROI aparecen listadas en el panel de la derecha
+   
+   Borrar una ROI:
+   • Haz clic en el botón "×" rojo junto al nombre de la ROI
+
+
+4. INICIAR EL ANÁLISIS
+   
+   • Revisa que tienes el video correcto y las ROI bien definidas
+   • Haz clic en el botón "🚗 Analizar Video"
+   • Aparecerá un mensaje confirmando que el análisis comenzó
+
+
+5. MONITOREAR EL PROGRESO
+   
+   • Una barra de progreso aparece automáticamente
+   • Muestra el porcentaje completado en tiempo real
+   • El análisis puede tomar varios minutos dependiendo del video
+   • NO cierres la ventana durante el procesamiento
+
+
+6. VER LOS RESULTADOS
+   
+   Cuando el análisis termina, verás:
+   
+   a) VIDEO PROCESADO:
+      • El video con las detecciones dibujadas
+      • Cajas delimitadoras de colores alrededor de cada vehículo
+      • Etiquetas mostrando el tipo de vehículo y confianza
+      • Panel superior (HUD) con contadores en tiempo real
+   
+   b) ESTADÍSTICAS DETALLADAS:
+      Tarjetas con información para cada ROI:
+      • Nombre de la región (ej: "Carril Norte")
+      • Total de vehículos detectados
+      • Desglose por tipo:
+        - 🚗 Autos
+        - 🚌 Autobuses
+        - 🚐 Camionetas
+        - 🏍️ Motos
+      • Porcentajes de cada categoría
+   
+   c) TARJETA DE TOTALES GENERALES:
+      • Suma de todos los vehículos en todas las ROI
+      • Porcentajes globales por categoría
+
+
+7. DESCARGAR EL VIDEO PROCESADO
+   
+   • Haz clic en el botón "⬇️ Descargar Video Procesado"
+   • El video se guardará en tu carpeta de Descargas
+   • Nombre del archivo: [nombre_original]_processed_[id_único].mp4
+
+
+8. ANALIZAR OTRO VIDEO
+   
+   • Simplemente regresa al paso 2 y sube un nuevo video
+   • Puedes analizar el mismo video nuevamente con diferentes ROI
+   • Cada análisis es independiente (no hay caché)
+
+
+CONSEJOS PARA MEJORES RESULTADOS:
+----------------------------------
+
+✓ CALIDAD DEL VIDEO:
+  - Usa videos con buena iluminación
+  - Evita videos muy borrosos o pixelados
+  - La cámara debe estar relativamente fija (sin mucho movimiento)
+
+✓ DEFINICIÓN DE ROI:
+  - Dibuja las ROI siguiendo los carriles de tráfico
+  - Asegúrate de que las ROI cubran completamente el área de interés
+  - Evita solapamiento entre ROI para no contar vehículos dos veces
+  - Usa nombres descriptivos (ayuda a interpretar resultados)
+
+✓ INTERPRETACIÓN DE RESULTADOS:
+  - La confianza mínima es 40% (filtra detecciones poco confiables)
+  - Un vehículo se cuenta cuando entra completamente a una ROI
+  - Los vehículos pueden aparecer en múltiples ROI si cruzan entre ellas
+
+
+SOLUCIÓN DE PROBLEMAS:
+-----------------------
+
+❌ "El video no se carga"
+   → Verifica que el formato sea compatible (MP4, AVI, MOV, MKV)
+   → Intenta con un video más pequeño primero
+
+❌ "El análisis se atora al 0%"
+   → Espera un poco, el inicio puede tomar tiempo
+   → Si pasan 5 minutos, recarga la página e intenta de nuevo
+
+❌ "No veo estadísticas"
+   → Verifica que dibujaste al menos una ROI correctamente
+   → Asegúrate de que hay vehículos pasando por las ROI en el video
+
+❌ "Muchas detecciones incorrectas"
+   → La iluminación del video puede ser muy variable
+   → Intenta con un video de mejor calidad
+
+❌ "El video procesado no se reproduce"
+   → Actualiza tu navegador a la última versión
+   → Intenta con un navegador diferente (Chrome o Firefox recomendados)
+
+
+REQUISITOS TÉCNICOS:
+--------------------
+
+Navegadores compatibles:
+  • Google Chrome (recomendado)
+  • Mozilla Firefox
+  • Microsoft Edge
+  • Safari (macOS)
+
+Conexión:
+  • La aplicación corre localmente (no requiere internet)
+  • Solo necesitas acceso a http://localhost:8000
+
+
+INFORMACIÓN TÉCNICA:
+--------------------
+
+Modelo de IA: RF-DETR (Real-time Detection Transformer)
+Sistema de seguimiento: DeepSort
+Confianza mínima: 40%
+Clases detectadas: Auto, Autobús, Camioneta, Moto
+
+El sistema usa aprendizaje profundo para detectar vehículos frame por frame
+y un algoritmo de seguimiento para asociar detecciones en el tiempo, 
+evitando contar el mismo vehículo múltiples veces.
+
+
+===============================================================================
+                              ¡Listo para usar!
+===============================================================================

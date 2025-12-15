@@ -1,0 +1,384 @@
+================================================================================
+                    FLUJOS DEL SISTEMA RF-DETR WEB
+================================================================================
+
+================================================================================
+1. FLUJO DE IMPLEMENTACIÓN (CÓDIGO - DESARROLLO)
+================================================================================
+
+Este es el flujo técnico de implementación desde el modelo .onnx hasta la 
+aplicación web funcional.
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ FASE 1: PREPARACIÓN DEL MODELO                                          │
+└─────────────────────────────────────────────────────────────────────────┘
+
+1.1 Modelo Base
+    ├─ Entrada: inference_model.onnx (modelo RF-DETR entrenado)
+    ├─ Ubicación: /model/inference_model.onnx
+    └─ Simplificación: inference_model.sim.onnx (optimizado con onnxsim)
+
+1.2 Wrapper del Modelo
+    ├─ Archivo: src/rfdetr_model.py
+    ├─ Clase: RFDETR_ONNX
+    ├─ Función principal: predict_from_np(frame)
+    │   ├─ Input: frame numpy (H, W, 3)
+    │   ├─ Preprocesamiento: resize, normalización, transposición
+    │   ├─ Inferencia ONNX: onnxruntime.InferenceSession.run()
+    │   └─ Output: scores, labels, boxes, masks
+    └─ Integración: Carga del modelo en memoria al inicio
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ FASE 2: SISTEMA DE TRACKING Y CONTEO                                    │
+└─────────────────────────────────────────────────────────────────────────┘
+
+2.1 Configuración
+    ├─ Archivo: src/config.py
+    ├─ Parámetros clave:
+    │   ├─ MIN_CONFIDENCE = 0.4 (filtro de detecciones)
+    │   ├─ TRACKER_CONFIG:
+    │   │   ├─ max_age = 25 (frames sin detección antes de eliminar track)
+    │   │   ├─ n_init = 5 (detecciones consecutivas para confirmar track)
+    │   │   └─ max_cosine_distance = 0.2 (umbral de similitud)
+    │   ├─ CLASS_NAMES: {1:"Auto", 2:"Autobus", 3:"Camioneta", 4:"Moto"}
+    │   └─ roi_colors: Colores distintivos para cada ROI
+    └─ Propósito: Reducir falsos positivos y mejorar estabilidad
+
+2.2 Motor de Procesamiento
+    ├─ Archivo: src/traffic_analyzer.py
+    ├─ Función principal: process_video_for_web(video_path, rois)
+    ├─ Pipeline frame-by-frame:
+    │   ├─ 1. Captura frame con cv2.VideoCapture
+    │   ├─ 2. Inferencia: model.predict_from_np(frame)
+    │   ├─ 3. Filtrado: Eliminar detecciones < MIN_CONFIDENCE
+    │   ├─ 4. Tracking: DeepSort.update_tracks(detections)
+    │   ├─ 5. Conteo por ROI:
+    │   │   ├─ Calcular centro del bbox (cx, cy)
+    │   │   ├─ Verificar si está dentro de cada ROI
+    │   │   ├─ Si es nueva detección: counted_ids[roi_id].add(track_id)
+    │   │   └─ Incrementar: counts[roi_id][class_id] += 1
+    │   ├─ 6. Visualización:
+    │   │   ├─ Dibujar ROIs con colores distintivos + etiquetas
+    │   │   ├─ Dibujar bboxes de tracks confirmados
+    │   │   └─ HUD Panel semi-transparente con contadores
+    │   ├─ 7. Guardar frame en video de salida (AVI con XVID)
+    │   └─ 8. Actualizar progreso cada 30 frames → progress_{video_stem}.json
+    │
+    ├─ Post-procesamiento:
+    │   ├─ Conversión FFmpeg: AVI → MP4 (H.264, yuv420p, CRF 23)
+    │   ├─ Generación de estadísticas: stats_{video_stem}.json
+    │   └─ Progreso final: {"progress": 100, "status": "completed"}
+    │
+    └─ Outputs:
+        ├─ processed_{video_id}.mp4 (video con análisis visual)
+        ├─ stats_{video_stem}.json (estadísticas por ROI y clase)
+        └─ progress_{video_stem}.json (estado del procesamiento)
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ FASE 3: BACKEND WEB (FASTAPI)                                           │
+└─────────────────────────────────────────────────────────────────────────┘
+
+3.1 Estructura del Servidor
+    ├─ Archivo: web_app/main.py
+    ├─ Framework: FastAPI con Jinja2Templates
+    └─ Directorios:
+        ├─ uploaded_videos/ (uploads temporales + outputs)
+        └─ templates/ (index.html)
+
+3.2 Endpoints
+    ├─ GET  / 
+    │   └─ Renderiza index.html (interfaz principal)
+    │
+    ├─ POST /analyze/
+    │   ├─ Parámetros:
+    │   │   ├─ video_file: UploadFile (video a analizar)
+    │   │   └─ rois_data: str (JSON con lista de ROIs)
+    │   ├─ Proceso:
+    │   │   ├─ Generar video_id único: uuid.uuid4().hex + filename
+    │   │   ├─ Guardar video en: uploaded_videos/{video_id}
+    │   │   └─ Lanzar BackgroundTask: run_processing_task(video_path, rois)
+    │   └─ Response: {"status": "PROCESSING", "video_id": video_id}
+    │
+    ├─ GET  /results/{video_id}/
+    │   ├─ Buscar en uploaded_videos/:
+    │   │   ├─ processed_{video_id}.mp4
+    │   │   └─ stats_{video_stem}.json
+    │   ├─ Si no existen: 202 (procesando)
+    │   └─ Si existen: 200 con stats + video_url
+    │
+    ├─ GET  /progress/{video_id}/
+    │   ├─ Buscar: progress_{video_stem}.json
+    │   └─ Response: {"progress": %, "status": "processing"|"completed"}
+    │
+    └─ GET  /video/{filename}
+        ├─ Buscar archivo en uploaded_videos/ (luego fallback a processed_results/)
+        └─ FileResponse con media_type="video/mp4"
+
+3.3 Background Processing
+    ├─ Función: run_processing_task(video_path, rois)
+    ├─ Steps:
+    │   ├─ 1. Agregar src/ al sys.path
+    │   ├─ 2. Import: from src.traffic_analyzer import process_video_for_web
+    │   ├─ 3. Ejecutar: results = process_video_for_web(video_path, rois)
+    │   └─ 4. Archivos generados quedan en uploaded_videos/ (no se mueven)
+    └─ Nota: No hay caché persistente, cada upload es único
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ FASE 4: FRONTEND (HTML + JAVASCRIPT)                                    │
+└─────────────────────────────────────────────────────────────────────────┘
+
+4.1 Interfaz Visual
+    ├─ Archivo: web_app/templates/index.html
+    ├─ Diseño: Gradiente moderno (purple-blue), cards con sombras
+    └─ Secciones:
+        ├─ Header: Título + descripción del sistema
+        ├─ Cargar Video: Input file + preview
+        ├─ Definir ROIs: Canvas interactivo + botones
+        ├─ Análisis: Botón iniciar + barra de progreso
+        └─ Resultados: Video procesado + estadísticas visuales
+
+4.2 Sistema de ROIs Interactivo
+    ├─ Canvas HTML5 con contexto 2D
+    ├─ Eventos del mouse:
+    │   ├─ mousedown: Iniciar dibujo (guardar startX, startY)
+    │   ├─ mousemove: Preview del rectángulo mientras se arrastra
+    │   └─ mouseup: Finalizar ROI, agregar a rois[] array
+    ├─ Funcionalidad:
+    │   ├─ Dibujar múltiples ROIs (sin límite)
+    │   ├─ Deshacer última ROI
+    │   ├─ Limpiar todas las ROIs
+    │   └─ Contador visual de ROIs activas
+    └─ Coordinadas: Escaladas del canvas al tamaño real del video
+
+4.3 Sistema de Progreso
+    ├─ Polling cada 2 segundos: GET /progress/{video_id}/
+    ├─ Barra visual con porcentaje y animación
+    ├─ Estados:
+    │   ├─ "Procesando... X%" (durante análisis)
+    │   └─ "Análisis completado" (al finalizar)
+    └─ Limpieza: clearInterval al completar o detectar error
+
+4.4 Visualización de Resultados
+    ├─ Video procesado:
+    │   ├─ Element: <video> con controls
+    │   ├─ URL con timestamp: ?t=Date.now() (evita caché del navegador)
+    │   └─ Botón de descarga: <a download>
+    │
+    └─ Estadísticas:
+        ├─ Grid responsive (auto-fit, minmax(250px, 1fr))
+        ├─ Card global: Total general de vehículos
+        └─ Cards por ROI:
+            ├─ Total por ROI
+            ├─ Desglose por clase (Auto, Bus, Camioneta, Moto)
+            └─ Porcentajes respecto al total de la ROI
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ FASE 5: OPTIMIZACIONES Y AJUSTES                                        │
+└─────────────────────────────────────────────────────────────────────────┘
+
+5.1 Reducción de Falsos Positivos
+    ├─ MIN_CONFIDENCE: 0.4 (eliminar detecciones débiles)
+    ├─ n_init: 5 (requiere 5 frames consecutivos para confirmar)
+    └─ max_age: 25 (eliminar tracks perdidos más rápido)
+
+5.2 Compatibilidad de Video
+    ├─ Problema: mp4v y avc1 no funcionaban en navegadores
+    └─ Solución: AVI (XVID) → FFmpeg → MP4 (H.264, yuv420p)
+
+5.3 Evitar Caché de Resultados
+    ├─ video_id único: uuid4().hex + filename
+    ├─ Sin mover a processed_results/ (mantener en uploaded_videos/)
+    └─ Timestamp en video URL: ?t={timestamp}
+
+5.4 Experiencia de Usuario
+    ├─ Barra de progreso en tiempo real
+    ├─ Diseño profesional sin emojis excesivos
+    ├─ Estadísticas visuales con colores y porcentajes
+    └─ ROIs coloreadas y etiquetadas en el video de salida
+
+
+================================================================================
+2. FLUJO DE USO DE LA APLICACIÓN (USUARIO)
+================================================================================
+
+Este es el flujo simplificado desde la perspectiva del usuario final.
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ PASO 1: ACCEDER A LA APLICACIÓN                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+1. Abrir navegador web
+2. Navegar a: http://localhost:8000
+3. Ver interfaz principal con gradiente morado-azul
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ PASO 2: CARGAR VIDEO                                                    │
+└─────────────────────────────────────────────────────────────────────────┘
+
+1. Hacer clic en "Elegir archivo" en la sección "📁 Cargar Video"
+2. Seleccionar video de tráfico desde el explorador de archivos
+   ├─ Formatos compatibles: MP4, AVI, MOV, MKV, etc.
+   └─ Recomendación: Videos de tráfico vehicular con vista clara
+3. El video se carga y muestra un preview automático
+4. El canvas (lienzo negro) se activa y muestra el primer frame del video
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ PASO 3: DEFINIR REGIONES DE INTERÉS (ROIs)                              │
+└─────────────────────────────────────────────────────────────────────────┘
+
+1. En el canvas, hacer clic y arrastrar para dibujar rectángulos
+   ├─ Clic izquierdo y mantener presionado
+   ├─ Arrastrar para definir área
+   └─ Soltar para confirmar la ROI
+   
+2. Cada ROI aparece con borde verde lima
+
+3. El contador muestra: "ROIs: X" (número de ROIs activas)
+
+4. Opciones disponibles:
+   ├─ ↩️ Deshacer: Elimina la última ROI dibujada
+   └─ 🗑️ Limpiar Todo: Borra todas las ROIs
+
+Recomendaciones para ROIs:
+├─ Dibujar sobre carriles o zonas de interés específicas
+├─ Evitar superposición excesiva entre ROIs
+└─ Mínimo 1 ROI, máximo ilimitado
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ PASO 4: INICIAR ANÁLISIS                                                │
+└─────────────────────────────────────────────────────────────────────────┘
+
+1. Verificar que hay al menos 1 ROI dibujada
+2. Hacer clic en el botón "▶️ Iniciar Análisis"
+3. El botón se deshabilita (no se puede hacer doble clic)
+4. Aparece mensaje: "Análisis iniciado en segundo plano"
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ PASO 5: MONITOREAR PROGRESO                                             │
+└─────────────────────────────────────────────────────────────────────────┘
+
+1. Aparece barra de progreso animada (gradiente morado)
+2. Porcentaje actualizado en tiempo real: "0%" → "50%" → "100%"
+3. Mensaje de estado debajo:
+   ├─ "Procesando frame X de Y..."
+   ├─ "Aplicando detección y tracking..."
+   └─ "Generando video de salida..."
+
+Tiempos aproximados (dependen del video):
+├─ Video corto (30 seg): ~1-2 minutos
+├─ Video medio (2 min): ~5-8 minutos
+└─ Video largo (10 min): ~20-30 minutos
+
+Nota: La barra de progreso se actualiza cada 30 frames procesados
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ PASO 6: VER RESULTADOS                                                  │
+└─────────────────────────────────────────────────────────────────────────┘
+
+1. Al completarse (100%), aparece automáticamente la sección "📊 Resultados"
+
+2. VIDEO PROCESADO:
+   ├─ Se muestra el video con:
+   │   ├─ ROIs dibujadas con colores distintivos y etiquetas (ROI 1, ROI 2, etc.)
+   │   ├─ Bounding boxes alrededor de vehículos detectados
+   │   ├─ IDs de tracking y confianza sobre cada vehículo
+   │   └─ Panel HUD semi-transparente con contadores en vivo
+   └─ Controles: Play, Pausa, Volumen, Pantalla completa
+
+3. ESTADÍSTICAS VISUALES:
+   
+   a) Card de Resumen Global:
+      ├─ Total de vehículos detectados (suma de todas las ROIs)
+      └─ Diseño destacado con badge morado
+
+   b) Cards por ROI (una por cada región definida):
+      ├─ Título: "ROI 1", "ROI 2", etc.
+      ├─ Total de vehículos en esa ROI
+      ├─ Desglose por tipo:
+      │   ├─ 🚗 Autos: X (Y%)
+      │   ├─ 🚌 Autobuses: X (Y%)
+      │   ├─ 🚙 Camionetas: X (Y%)
+      │   └─ 🏍️ Motos: X (Y%)
+      └─ Porcentajes calculados sobre el total de la ROI
+
+   Ejemplo visual:
+   ┌─────────────────────┐
+   │ 📊 Resumen Global   │
+   │ Total: 145          │
+   └─────────────────────┘
+   
+   ┌─────────────────────┐  ┌─────────────────────┐
+   │ ROI 1               │  │ ROI 2               │
+   │ Total: 87           │  │ Total: 58           │
+   │ Autos: 65 (75%)     │  │ Autos: 42 (72%)     │
+   │ Autobuses: 10 (11%) │  │ Autobuses: 8 (14%)  │
+   │ Camionetas: 8 (9%)  │  │ Camionetas: 6 (10%) │
+   │ Motos: 4 (5%)       │  │ Motos: 2 (3%)       │
+   └─────────────────────┘  └─────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ PASO 7: DESCARGAR VIDEO PROCESADO                                       │
+└─────────────────────────────────────────────────────────────────────────┘
+
+1. Hacer clic en el botón "💾 Descargar Video"
+2. El navegador descarga el archivo MP4 con el análisis visual
+3. Nombre del archivo: processed_{video_original}.mp4
+4. El video descargado incluye:
+   ├─ Todas las ROIs dibujadas
+   ├─ Detecciones y tracking
+   └─ Panel de estadísticas en tiempo real
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ PASO 8: ANALIZAR OTRO VIDEO (OPCIONAL)                                  │
+└─────────────────────────────────────────────────────────────────────────┘
+
+1. Para analizar un nuevo video, simplemente:
+   ├─ Hacer clic en "Elegir archivo" nuevamente
+   ├─ Seleccionar otro video
+   ├─ Dibujar nuevas ROIs (o reutilizar las anteriores si aplican)
+   └─ Clic en "Iniciar Análisis"
+
+2. El sistema genera un ID único para cada análisis
+   └─ NO hay conflicto con análisis anteriores
+   └─ NO se reutilizan resultados guardados
+
+3. Cada video procesado es independiente
+
+
+================================================================================
+NOTAS TÉCNICAS IMPORTANTES
+================================================================================
+
+⚠️ Requisitos del Sistema:
+├─ Python 3.11 con entorno virtual rf_final_venv/
+├─ FFmpeg instalado en el sistema (para conversión de video)
+├─ Dependencias: FastAPI, OpenCV, DeepSort, ONNXRuntime, NumPy
+└─ Navegador moderno con soporte para HTML5 Canvas y <video>
+
+🔧 Comando para iniciar servidor:
+   $ uvicorn web_app.main:app --reload
+   └─ Acceso en: http://localhost:8000
+
+📁 Estructura de archivos generados:
+   uploaded_videos/
+   ├─ {uuid}_{nombre_original}.mp4          # Video subido
+   ├─ processed_{uuid}_{nombre_original}.mp4 # Video analizado
+   ├─ stats_{uuid}_{nombre}.json             # Estadísticas
+   └─ progress_{uuid}_{nombre}.json          # Progreso
+
+🎯 Optimizaciones implementadas:
+├─ Confianza mínima: 0.4 (reduce falsos positivos)
+├─ Tracking confirmado: 5 frames consecutivos
+├─ Video optimizado: H.264 + yuv420p (compatible con todos los navegadores)
+├─ Progreso en tiempo real: Actualización cada 30 frames
+└─ Sin caché persistente: Cada análisis es único (UUID)
+
+📊 Clases de vehículos detectadas:
+├─ Clase 1: Auto
+├─ Clase 2: Autobús
+├─ Clase 3: Camioneta
+└─ Clase 4: Moto
+
+================================================================================
+FIN DEL DOCUMENTO
+================================================================================

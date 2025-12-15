@@ -1,0 +1,21 @@
+# RF-DETR - Requisitos para Exportación e Inferencia (Corregido)
+# Versiones compatibles para exportar a ONNX sin conflictos
+
+# Core
+torch==2.0.1
+numpy>=1.21.0
+Pillow>=8.0.0
+
+# Para Exportación - Versiones compatibles entre sí
+rfdetr>=1.3.0
+onnx==1.15.0
+onnxruntime>=1.14.0
+onnxsim>=0.4.0
+onnx_graphsurgeon==0.5.8
+
+# Para Inferencia
+opencv-python>=4.5.0
+requests>=2.26.0
+
+# Utilidades (opcional)
+tqdm>=4.62.0

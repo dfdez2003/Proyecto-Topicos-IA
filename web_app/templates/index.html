@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Análisis de Tráfico RF-DETR</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        #app-container { 
+            max-width: 1200px; 
+            margin: auto; 
+            background: white; 
+            border-radius: 16px; 
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+        
+        .header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+        
+        .content {
+            padding: 30px;
+        }
+        
+        .section { 
+            margin-bottom: 30px;
+            padding: 25px; 
+            background: #f8f9fa;
+            border-radius: 12px;
+            border-left: 4px solid #667eea;
+        }
+        
+        .section h2 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 1.5em;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .section-icon {
+            font-size: 1.3em;
+        }
+        
+        #video-preview, #output-video { 
+            width: 100%; 
+            max-height: 500px; 
+            background: #000;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        
+        #roiCanvas {
+            border: 3px solid #667eea;
+            border-radius: 8px;
+            cursor: crosshair;
+            max-width: 100%;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+            background: #000;
+        }
+        
+        button { 
+            padding: 12px 24px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1em;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            margin-right: 10px;
+            margin-top: 10px;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+        }
+        
+        button:disabled { 
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        #status { 
+            margin-top: 15px;
+            padding: 15px;
+            border-radius: 8px;
+            font-weight: 500;
+            background: #e3f2fd;
+            color: #1976d2;
+            display: none;
+        }
+        
+        #status.active {
+            display: block;
+        }
+        
+        .button-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 15px;
+        }
+        
+        #roiCount {
+            display: inline-block;
+            padding: 8px 16px;
+            background: #667eea;
+            color: white;
+            border-radius: 20px;
+            font-weight: 600;
+            margin-top: 10px;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-top: 20px;
+        }
+        
+        .stat-card {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            border-left: 4px solid #667eea;
+            transition: transform 0.3s ease;
+        }
+        
+        .stat-card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .stat-card h4 {
+            color: #667eea;
+            margin-bottom: 15px;
+            font-size: 1.2em;
+        }
+        
+        .stat-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .stat-item:last-child {
+            border-bottom: none;
+        }
+        
+        .stat-label {
+            color: #666;
+            font-weight: 500;
+        }
+        
+        .stat-value {
+            color: #333;
+            font-weight: 700;
+            font-size: 1.1em;
+        }
+        
+        .total-badge {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 8px 16px;
+            border-radius: 20px;
+            display: inline-block;
+            font-weight: 700;
+            font-size: 1.2em;
+            margin-top: 10px;
+        }
+        
+        input[type="file"] {
+            padding: 10px;
+            border: 2px dashed #667eea;
+            border-radius: 8px;
+            cursor: pointer;
+            width: 100%;
+            margin-bottom: 15px;
+            background: white;
+        }
+        
+        input[type="file"]:hover {
+            border-color: #764ba2;
+            background: #f8f9fa;
+        }
+        
+        .instruction {
+            background: #fff3cd;
+            border-left: 4px solid #ffc107;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            color: #856404;
+        }
+        
+        /* Barra de progreso */
+        .progress-container {
+            width: 100%;
+            background: #e0e0e0;
+            border-radius: 25px;
+            overflow: hidden;
+            height: 30px;
+            margin: 15px 0;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+            display: none;
+        }
+        
+        .progress-container.active {
+            display: block;
+        }
+        
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            border-radius: 25px;
+            transition: width 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 700;
+            font-size: 0.9em;
+            box-shadow: 0 2px 8px rgba(102, 126, 234, 0.4);
+        }
+        
+        .progress-text {
+            text-align: center;
+            margin-top: 8px;
+            color: #666;
+            font-size: 0.95em;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body>
+    <div id="app-container">
+        <div class="header">
+            <h1>Análisis de Tráfico Vehicular</h1>
+            <p>Sistema de detección y conteo en tiempo real con RF-DETR</p>
+        </div>
+        
+        <div class="content">
+            <div class="section">
+                <h2><span class="section-icon">📁</span> Cargar Video</h2>
+                <input type="file" id="videoFile" accept="video/*">
+                <video id="videoPreview" controls style="display: none;"></video>
+            </div>
+
+            <div class="section">
+                <h2><span class="section-icon"></span> Definir Regiones de Interés (ROI)</h2>
+                <div class="instruction">
+                    Haz clic y arrastra sobre el video para dibujar rectángulos. Cada ROI se contará de forma independiente.
+                </div>
+                <canvas id="roiCanvas"></canvas>
+                <div class="button-group">
+                    <button id="clearRoisButton">Limpiar Todo</button>
+                    <button id="undoRoiButton"> Deshacer</button>
+                    <span id="roiCount">ROIs: 0</span>
+                </div>
+                <div class="button-group">
+                    <button id="analyzeButton" disabled style="font-size: 1.1em;">▶ Iniciar Análisis</button>
+                </div>
+                <div id="progressContainer" class="progress-container">
+                    <div id="progressBar" class="progress-bar" style="width: 0%;">0%</div>
+                </div>
+                <div id="progressText" class="progress-text" style="display: none;"></div>
+                <div id="status"></div>
+            </div>
+
+            <div class="section" id="resultsSection" style="display: none;">
+                <h2><span class="section-icon"></span> Resultados del Análisis</h2>
+                <video id="outputVideo" controls style="display: none;"></video>
+                <div class="button-group">
+                    <button id="downloadButton" style="display: none;"> Descargar Video</button>
+                </div>
+                <div id="statsContainer"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const videoFileInput = document.getElementById('videoFile');
+        const videoPreview = document.getElementById('videoPreview');
+        const analyzeButton = document.getElementById('analyzeButton');
+        const statusDiv = document.getElementById('status');
+        const outputVideo = document.getElementById('outputVideo');
+        const statsContainer = document.getElementById('statsContainer');
+        const roiCanvas = document.getElementById('roiCanvas');
+        const clearRoisButton = document.getElementById('clearRoisButton');
+        const undoRoiButton = document.getElementById('undoRoiButton');
+        const roiCount = document.getElementById('roiCount');
+        const downloadButton = document.getElementById('downloadButton');
+        const progressContainer = document.getElementById('progressContainer');
+        const progressBar = document.getElementById('progressBar');
+        const progressText = document.getElementById('progressText');
+
+        let uploadedVideoFile = null;
+        let analysisInterval = null;
+        let progressInterval = null; // NUEVO: Intervalo para consultar progreso
+        let ctx = roiCanvas.getContext('2d');
+        let rois = []; // Array para almacenar las ROIs
+        let isDrawing = false;
+        let startX, startY;
+        let videoFrame = null;
+        let currentVideoUrl = null; // Para almacenar la URL del video procesado
+
+        // Habilita el canvas al cargar el video
+        videoFileInput.addEventListener('change', (event) => {
+            uploadedVideoFile = event.target.files[0];
+            if (uploadedVideoFile) {
+                videoPreview.src = URL.createObjectURL(uploadedVideoFile);
+                videoPreview.style.display = 'block';
+            }
+        });
+
+        // Capturar primer frame del video y mostrarlo en canvas
+        videoPreview.addEventListener('loadeddata', () => {
+            // Ajustar tamaño del canvas al video
+            roiCanvas.width = videoPreview.videoWidth;
+            roiCanvas.height = videoPreview.videoHeight;
+            
+            // Dibujar primer frame
+            ctx.drawImage(videoPreview, 0, 0, roiCanvas.width, roiCanvas.height);
+            videoFrame = ctx.getImageData(0, 0, roiCanvas.width, roiCanvas.height);
+            
+            videoPreview.style.display = 'none'; // Ocultar video preview
+            analyzeButton.disabled = false;
+        });
+
+        // --- DIBUJO DE ROIs CON MOUSE ---
+        roiCanvas.addEventListener('mousedown', (e) => {
+            const rect = roiCanvas.getBoundingClientRect();
+            startX = Math.round((e.clientX - rect.left) * (roiCanvas.width / rect.width));
+            startY = Math.round((e.clientY - rect.top) * (roiCanvas.height / rect.height));
+            isDrawing = true;
+        });
+
+        roiCanvas.addEventListener('mousemove', (e) => {
+            if (!isDrawing) return;
+            
+            const rect = roiCanvas.getBoundingClientRect();
+            const currentX = Math.round((e.clientX - rect.left) * (roiCanvas.width / rect.width));
+            const currentY = Math.round((e.clientY - rect.top) * (roiCanvas.height / rect.height));
+            
+            // Redibujar frame + ROIs anteriores + ROI actual
+            redrawCanvas();
+            ctx.strokeStyle = 'red';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(startX, startY, currentX - startX, currentY - startY);
+        });
+
+        roiCanvas.addEventListener('mouseup', (e) => {
+            if (!isDrawing) return;
+            
+            const rect = roiCanvas.getBoundingClientRect();
+            const endX = Math.round((e.clientX - rect.left) * (roiCanvas.width / rect.width));
+            const endY = Math.round((e.clientY - rect.top) * (roiCanvas.height / rect.height));
+            
+            // Guardar ROI (asegurar que x1 < x2 y y1 < y2)
+            const roi = {
+                x1: Math.min(startX, endX),
+                y1: Math.min(startY, endY),
+                x2: Math.max(startX, endX),
+                y2: Math.max(startY, endY)
+            };
+            
+            // Solo agregar si tiene área mínima
+            if ((roi.x2 - roi.x1) > 10 && (roi.y2 - roi.y1) > 10) {
+                rois.push(roi);
+                roiCount.textContent = `ROIs dibujadas: ${rois.length}`;
+            }
+            
+            isDrawing = false;
+            redrawCanvas();
+        });
+
+        // Redibujar canvas con frame original y todas las ROIs
+        function redrawCanvas() {
+            if (videoFrame) {
+                ctx.putImageData(videoFrame, 0, 0);
+            }
+            
+            // Dibujar todas las ROIs guardadas
+            rois.forEach((roi, index) => {
+                ctx.strokeStyle = 'lime';
+                ctx.lineWidth = 3;
+                ctx.strokeRect(roi.x1, roi.y1, roi.x2 - roi.x1, roi.y2 - roi.y1);
+                
+                // Número de ROI
+                ctx.fillStyle = 'lime';
+                ctx.font = '20px Arial';
+                ctx.fillText(`ROI ${index + 1}`, roi.x1 + 5, roi.y1 + 25);
+            });
+        }
+
+        // Botón para limpiar todas las ROIs
+        clearRoisButton.addEventListener('click', () => {
+            rois = [];
+            roiCount.textContent = `ROIs dibujadas: 0`;
+            redrawCanvas();
+        });
+
+        // Botón para deshacer último ROI
+        undoRoiButton.addEventListener('click', () => {
+            if (rois.length > 0) {
+                rois.pop();
+                roiCount.textContent = `ROIs dibujadas: ${rois.length}`;
+                redrawCanvas();
+            }
+        });
+
+        // ----------------------------------------------------
+        // FUNCIÓN 1: INICIAR ANÁLISIS (LLAMADA POST)
+        // ----------------------------------------------------
+        analyzeButton.addEventListener('click', async () => {
+            if (!uploadedVideoFile) return;
+            
+            // Validar que haya al menos una ROI
+            if (rois.length === 0) {
+                statusDiv.textContent = '⚠️ Debes dibujar al menos una ROI antes de analizar';
+                return;
+            }
+
+            // LIMPIAR RESULTADOS ANTERIORES
+            if (analysisInterval) {
+                clearInterval(analysisInterval); // Detener chequeo anterior si existe
+            }
+            if (progressInterval) {
+                clearInterval(progressInterval); // Detener monitoreo de progreso anterior
+            }
+            outputVideo.style.display = 'none';
+            outputVideo.src = ''; // Limpiar video anterior
+            downloadButton.style.display = 'none';
+            statsContainer.innerHTML = '';
+            currentVideoUrl = null;
+            
+            // Resetear barra de progreso
+            progressBar.style.width = '0%';
+            progressBar.textContent = '0%';
+            progressContainer.className = 'progress-container';
+            progressText.style.display = 'none';
+
+            statusDiv.textContent = '⏳ Subiendo video e iniciando análisis...';
+            statusDiv.className = 'active';
+            analyzeButton.disabled = true;
+            
+            const formData = new FormData();
+            formData.append('video_file', uploadedVideoFile);
+            formData.append('rois_data', JSON.stringify(rois)); // Enviar ROIs dibujadas
+
+            try {
+                const response = await fetch('/analyze/', {
+                    method: 'POST',
+                    body: formData,
+                });
+
+                const result = await response.json();
+                
+                if (response.ok) {
+                    const videoId = result.video_id;
+                    statusDiv.textContent = `✅ Análisis iniciado. Procesando video...`;
+                    
+                    // Mostrar barra de progreso
+                    progressContainer.className = 'progress-container active';
+                    progressText.style.display = 'block';
+                    
+                    // Iniciar monitoreo de progreso cada 2 segundos
+                    progressInterval = setInterval(() => checkProgress(videoId), 2000);
+                    
+                    // Iniciar chequeo de resultados periódicamente
+                    analysisInterval = setInterval(() => checkResults(videoId), 5000); 
+
+                } else {
+                    statusDiv.textContent = `❌ Error: ${result.detail || 'Fallo en la API'}`;
+                    analyzeButton.disabled = false;
+                }
+
+            } catch (error) {
+                statusDiv.textContent = `❌ Error de conexión: ${error.message}`;
+                analyzeButton.disabled = false;
+            }
+        });
+
+        // ----------------------------------------------------
+        // FUNCIÓN 2: CHEQUEAR PROGRESO (LLAMADA GET)
+        // ----------------------------------------------------
+        async function checkProgress(videoId) {
+            try {
+                const response = await fetch(`/progress/${videoId}/`);
+                
+                if (response.ok) {
+                    const progressData = await response.json();
+                    const progress = progressData.progress || 0;
+                    
+                    // Actualizar barra de progreso
+                    progressBar.style.width = `${progress}%`;
+                    progressBar.textContent = `${progress}%`;
+                    
+                    // Actualizar texto informativo
+                    if (progressData.processed_frames && progressData.total_frames) {
+                        progressText.textContent = `Frames procesados: ${progressData.processed_frames} / ${progressData.total_frames}`;
+                    } else {
+                        progressText.textContent = `Progreso: ${progress}%`;
+                    }
+                    
+                    // Si llegó al 100%, detener monitoreo de progreso
+                    if (progress >= 100 || progressData.status === 'completed') {
+                        clearInterval(progressInterval);
+                        progressText.textContent = '✅ Procesamiento completado. Finalizando conversión...';
+                    }
+                }
+            } catch (error) {
+                console.error("Error al consultar progreso:", error);
+            }
+        }
+
+        // ----------------------------------------------------
+        // FUNCIÓN 3: CHEQUEAR RESULTADOS (LLAMADA GET)
+        // ----------------------------------------------------
+        async function checkResults(videoId) {
+            try {
+                const response = await fetch(`/results/${videoId}/`);
+                const result = await response.json();
+
+                if (response.status === 202) {
+                    statusDiv.textContent = `⏳ Aún procesando... ${result.message}`;
+                    return;
+
+                } else if (response.status === 200 && result.status === 'COMPLETED') {
+                    
+                    clearInterval(analysisInterval); // Detener el chequeo
+                    clearInterval(progressInterval); // Detener monitoreo de progreso
+                    
+                    // Ocultar barra de progreso
+                    progressContainer.className = 'progress-container';
+                    progressText.style.display = 'none';
+                    
+                    statusDiv.textContent = 'Análisis Completo!';
+                    
+                    // 1. Mostrar video con timestamp para forzar recarga
+                    currentVideoUrl = result.video_url;
+                    outputVideo.src = result.video_url + '?t=' + new Date().getTime(); 
+                    outputVideo.style.display = 'block';
+                    
+                    // 2. Mostrar botón de descarga
+                    downloadButton.style.display = 'inline-block';
+                    
+                    // 3. Mostrar estadísticas
+                    displayStats(result.stats);
+
+                    analyzeButton.disabled = false;
+
+                } else if (response.status !== 202) {
+                    clearInterval(analysisInterval);
+                    clearInterval(progressInterval);
+                    progressContainer.className = 'progress-container';
+                    progressText.style.display = 'none';
+                    statusDiv.textContent = `❌ Error al obtener resultados: ${result.message || 'Desconocido'}`;
+                    analyzeButton.disabled = false;
+                }
+
+            } catch (error) {
+                // Simplemente ignoramos errores de red durante el chequeo
+                console.error("Error durante el chequeo:", error);
+            }
+        }
+        
+        // ----------------------------------------------------
+        // FUNCIÓN 3: VISUALIZAR ESTADÍSTICAS
+        // ----------------------------------------------------
+        function displayStats(stats) {
+            const resultsSection = document.getElementById('resultsSection');
+            resultsSection.style.display = 'block';
+            
+            let html = '<div class="stats-grid">';
+            
+            // Calcular totales globales
+            let globalTotal = 0;
+            let globalByClass = {};
+            
+            for (const roiId in stats) {
+                const roi = stats[roiId];
+                globalTotal += roi.total_vehicles;
+                
+                for (const className in roi.class_counts) {
+                    globalByClass[className] = (globalByClass[className] || 0) + roi.class_counts[className];
+                }
+            }
+            
+            // Tarjeta de resumen global
+            html += `
+                <div class="stat-card" style="grid-column: 1 / -1; border-left-color: #28a745;">
+                    <h4 style="color: #28a745; font-size: 1.4em;"> Resumen Global</h4>
+                    <div class="total-badge">Total de Vehículos: ${globalTotal}</div>
+                    <div style="margin-top: 15px;">
+            `;
+            
+            for (const className in globalByClass) {
+                const icon = className === 'Auto' ? '🚗' : className === 'Autobus' ? '🚌' : className === 'Camioneta' ? '🚙' : '🏍️';
+                html += `
+                    <div class="stat-item">
+                        <span class="stat-label">${icon} ${className}</span>
+                        <span class="stat-value">${globalByClass[className]}</span>
+                    </div>
+                `;
+            }
+            html += `</div></div>`;
+            
+            // Tarjetas por ROI
+            for (const roiId in stats) {
+                const roi = stats[roiId];
+                const roiColor = ['#667eea', '#f093fb', '#4facfe', '#43e97b'][roi.roi_id % 4];
+                
+                html += `
+                    <div class="stat-card" style="border-left-color: ${roiColor};">
+                        <h4 style="color: ${roiColor};">ROI ${roi.roi_id}</h4>
+                        <div class="total-badge" style="background: ${roiColor}; font-size: 1em;">
+                            Total: ${roi.total_vehicles}
+                        </div>
+                        <div style="margin-top: 15px;">
+                `;
+                
+                for (const className in roi.class_counts) {
+                    const icon = className === 'Auto' ? '🚗' : className === 'Autobus' ? '🚌' : className === 'Camioneta' ? '🚙' : '🏍️';
+                    const count = roi.class_counts[className];
+                    const percentage = roi.total_vehicles > 0 ? ((count / roi.total_vehicles) * 100).toFixed(1) : 0;
+                    
+                    html += `
+                        <div class="stat-item">
+                            <span class="stat-label">${icon} ${className}</span>
+                            <span class="stat-value">${count} <small style="color: #999;">(${percentage}%)</small></span>
+                        </div>
+                    `;
+                }
+                html += `</div></div>`;
+            }
+            
+            html += '</div>';
+            statsContainer.innerHTML = html;
+        }
+
+        // ----------------------------------------------------
+        // FUNCIÓN 4: DESCARGAR VIDEO PROCESADO
+        // ----------------------------------------------------
+        downloadButton.addEventListener('click', async () => {
+            if (!currentVideoUrl) return;
+            
+            try {
+                statusDiv.textContent = ' Descargando video...';
+                
+                // Obtener el nombre del archivo del URL
+                const filename = currentVideoUrl.split('/').pop();
+                
+                // Crear un enlace temporal y hacer clic
+                const a = document.createElement('a');
+                a.href = currentVideoUrl;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                
+                statusDiv.textContent = 'Descarga iniciada!';
+            } catch (error) {
+                statusDiv.textContent = 'Error al descargar: ' + error.message;
+            }
+        });
+
+    </script>
+</body>
+</html>

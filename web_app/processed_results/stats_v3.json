@@ -1,0 +1,12 @@
+{
+    "1": {
+        "roi_id": 1,
+        "total_vehicles": 4,
+        "class_counts": {
+            "Auto": 0,
+            "Autobus": 1,
+            "Camioneta": 3,
+            "Moto": 0
+        }
+    }
+}
